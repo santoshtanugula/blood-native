@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Day",
+    "slug": "day",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "scheme": "day",
+    "ios": {
+      "bundleIdentifier": "dev.erkamyaman.bloodnative.day",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.erkamyaman.bloodnative.day",
+      "adaptiveIcon": {
+        "backgroundColor": "#C4122F",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "blood-native",
+      ["expo-calendar", {
+        "calendarPermission": "Day shows the events of the day you pick.",
+        "remindersPermission": false
+      }]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

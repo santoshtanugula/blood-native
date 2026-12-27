@@ -126,6 +126,7 @@ test('a repaired install can supply a new entry point', (t) => {
 for (const [key, dependency, module, method, event, field] of [
   ['network', 'expo-network', 'ExpoNetwork', 'getNetworkStateAsync', 'onNetworkStateChanged', 'isConnected: bool'],
   ['accelerometer', 'expo-sensors', 'ExponentAccelerometer', 'isAvailableAsync', 'accelerometerDidUpdate', 'z: f64'],
+  ['calendar', 'expo-calendar', 'ExpoCalendar', 'getCalendarPermissionsAsync', 'getEventsAsync', 'allDay: bool'],
 ] as const) {
   test(key + ' previews, installs once and keeps user edits', (t) => {
     const { add, file, calls } = app(t)

@@ -17,9 +17,12 @@ function identifier(value, kind) {
   }
 }
 
+const itemType = (type) => /^Vec<(.*)>$/.exec(type)?.[1] ?? type
+
 function checkType(type) {
-  if (typeof type !== 'string' || !(scalar.has(type) || /^[A-Z][A-Za-z0-9_]*$/.test(type))) {
-    throw new Error('Use bool, i32, u32, f64, str or a named Blood record')
+  const one = itemType(type)
+  if (typeof one !== 'string' || !(scalar.has(one) || /^[A-Z][A-Za-z0-9_]*$/.test(one)) || one === 'Vec') {
+    throw new Error('Use bool, i32, u32, f64, str, a named Blood record or a Vec of one of these')
   }
 }
 
@@ -41,7 +44,7 @@ function method(module, entry, names) {
   const result = name.split('_').map((part) => part[0].toUpperCase() + part.slice(1)).join('') + 'Result'
   if (names.has(result)) throw new Error(`Duplicate binding type: ${result}`)
   names.add(result)
-  const types = new Set([...args, type])
+  const types = new Set([...args, type].map(itemType))
   let generic = 'Msg'
   for (let i = 1; types.has(generic); i++) generic = 'Msg' + i
   const params = args.map((arg, i) => `, arg${i}: ${arg}`).join('')

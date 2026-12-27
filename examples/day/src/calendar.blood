@@ -1,0 +1,66 @@
+namespace app
+
+@derive(Eq)
+pub enum AskCalendarAccessResult { Ok(CalendarAccess), Missing, Failed(str), Invalid }
+
+pub fn ask_calendar_access<Msg>(mut v: native.View<Msg>, key: str, send: |move AskCalendarAccessResult| -> Msg) {
+    v.call(key, "ExpoCalendar", "requestCalendarPermissionsAsync", "[]") { move reply =>
+        if !reply.ok {
+            if reply.status == 404 { return send(.Missing) }
+            return send(.Failed(reply.body.clone()))
+        }
+        let value = std.json.decode<CalendarAccess>(reply.body) catch { _ => return send(.Invalid) }
+        send(.Ok(move value))
+    }
+}
+
+@derive(Eq)
+pub enum CalendarAccessResult { Ok(CalendarAccess), Missing, Failed(str), Invalid }
+
+pub fn calendar_access<Msg>(mut v: native.View<Msg>, key: str, send: |move CalendarAccessResult| -> Msg) {
+    v.call(key, "ExpoCalendar", "getCalendarPermissionsAsync", "[]") { move reply =>
+        if !reply.ok {
+            if reply.status == 404 { return send(.Missing) }
+            return send(.Failed(reply.body.clone()))
+        }
+        let value = std.json.decode<CalendarAccess>(reply.body) catch { _ => return send(.Invalid) }
+        send(.Ok(move value))
+    }
+}
+
+@derive(Eq)
+pub enum CalendarsResult { Ok(Vec<Calendar>), Missing, Failed(str), Invalid }
+
+pub fn calendars<Msg>(mut v: native.View<Msg>, key: str, arg0: str, send: |move CalendarsResult| -> Msg) {
+    v.call(key, "ExpoCalendar", "getCalendarsAsync", "[${std.json.encode(arg0)}]") { move reply =>
+        if !reply.ok {
+            if reply.status == 404 { return send(.Missing) }
+            return send(.Failed(reply.body.clone()))
+        }
+        let value = std.json.decode<Vec<Calendar>>(reply.body) catch { _ => return send(.Invalid) }
+        send(.Ok(move value))
+    }
+}
+
+@derive(Eq)
+pub enum CalendarEventsResult { Ok(Vec<CalendarEvent>), Missing, Failed(str), Invalid }
+
+pub fn calendar_events<Msg>(mut v: native.View<Msg>, key: str, arg0: str, arg1: str, arg2: Vec<str>, send: |move CalendarEventsResult| -> Msg) {
+    v.call(key, "ExpoCalendar", "getEventsAsync", "[${std.json.encode(arg0)},${std.json.encode(arg1)},${std.json.encode(arg2)}]") { move reply =>
+        if !reply.ok {
+            if reply.status == 404 { return send(.Missing) }
+            return send(.Failed(reply.body.clone()))
+        }
+        let value = std.json.decode<Vec<CalendarEvent>>(reply.body) catch { _ => return send(.Invalid) }
+        send(.Ok(move value))
+    }
+}
+
+@derive(Eq, std.Json)
+pub struct CalendarAccess { pub granted: bool, pub canAskAgain: Option<bool> = .None }
+
+@derive(Eq, std.Json)
+pub struct Calendar { pub id: str, pub title: Option<str> = .None, pub color: Option<str> = .None }
+
+@derive(Eq, std.Json)
+pub struct CalendarEvent { pub id: str, pub calendarId: Option<str> = .None, pub title: Option<str> = .None, pub location: Option<str> = .None, pub startDate: str, pub endDate: str, pub allDay: bool }

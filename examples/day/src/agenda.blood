@@ -1,0 +1,63 @@
+namespace app
+
+@derive(Copy, Eq)
+pub struct Window { pub from: i64, pub to: i64 }
+
+pub fn Window.of(v: native.View<Msg>, day: i64) -> Window { Window { from: day_start(v, day), to: day_start(v, day + 1) } }
+
+pub fn Window.hours(w: Window) -> i64 { (w.to - w.from) / HOUR }
+
+@derive(Eq)
+pub struct Entry {
+    pub key: str
+    pub title: str
+    pub place: str
+    pub calendar: str
+    pub all_day: bool
+    pub from: i64
+    pub to: i64
+}
+
+priv fn all_day_on(v: native.View<Msg>, day: i64, from: i64, to: i64) -> bool {
+    let last = if to > from { to - 1 } else { from }
+    if v.env.platform is .Android { return utc_day(from) <= day && day <= utc_day(last) }
+    local_day(v, from) <= day && day <= local_day(v, last)
+}
+
+priv fn Window.meets(w: Window, from: i64, to: i64) -> bool {
+    if from == to { return w.from <= from && from < w.to }
+    from < w.to && w.from < to
+}
+
+pub fn entries(v: native.View<Msg>, day: i64, events: Vec<CalendarEvent>) -> Vec<Entry> {
+    let window = Window.of(v, day)
+    let out: Vec<Entry> = []
+    for e in events {
+        let from = if read_iso(e.startDate) is .Some(ms) { ms } else { continue }
+        let to = if read_iso(e.endDate) is .Some(ms) { ms } else { from }
+        let today = if e.allDay { all_day_on(v, day, from, to) } else { window.meets(from, to) }
+        if !today { continue }
+        let title = if e.title is .Some(words) && !words.is_empty() { words.clone() } else { "No title" }
+        let place = if e.location is .Some(words) { words.clone() } else { "" }
+        let calendar = if e.calendarId is .Some(id) { id.clone() } else { "" }
+        out.push(Entry { key: "${e.id} $from", title, place, calendar, all_day: e.allDay, from, to })
+    }
+    out.sort_by { a, b => if a.before(b) { std.Ordering.Less } else if b.before(a) { std.Ordering.Greater } else { std.Ordering.Equal } }
+    out
+}
+
+priv fn Entry.before(a: Entry, b: Entry) -> bool {
+    if a.all_day != b.all_day { return a.all_day }
+    if a.from != b.from { return a.from < b.from }
+    a.to < b.to
+}
+
+pub fn Entry.when(e: Entry, v: native.View<Msg>, day: i64) -> str {
+    if e.all_day { return "All day" }
+    let window = Window.of(v, day)
+    if e.from < window.from && e.to > window.to { return "All day" }
+    if e.from < window.from { return "Until ${hour_name(v, e.to)}" }
+    if e.to > window.to { return "From ${hour_name(v, e.from)}" }
+    if e.from == e.to { return hour_name(v, e.from) }
+    "${hour_name(v, e.from)} to ${hour_name(v, e.to)}"
+}

@@ -1,0 +1,29 @@
+namespace app
+
+@derive(Copy)
+pub struct Look {
+    pub paper: native.Color
+    pub card: native.Color
+    pub ink: native.Color
+    pub soft: native.Color
+    pub blood: native.Color
+}
+
+pub fn Look.of(dark: bool) -> Look {
+    if dark {
+        Look { paper: native.rgb(0x120D0E), card: native.rgb(0x221A1C), ink: native.rgb(0xF7ECEE), soft: native.rgb(0xB5A3A7), blood: native.rgb(0xE8233F) }
+    } else {
+        Look { paper: native.rgb(0xFBF7F7), card: native.WHITE, ink: native.rgb(0x1D1416), soft: native.rgb(0x6F6063), blood: native.rgb(0xC4122F) }
+    }
+}
+
+pub fn read_color(hex: str, other: native.Color) -> native.Color {
+    if hex.len() < 7 || hex.byte(0) != '#' { return other }
+    let out: u32 = 0
+    for i in 1..7 {
+        let c = hex.byte(i)
+        let n = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return other }
+        out = out * 16 + n.to_u32()
+    }
+    native.rgb(out)
+}

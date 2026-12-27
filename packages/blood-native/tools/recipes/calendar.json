@@ -1,0 +1,9 @@
+{
+  "module": "ExpoCalendar",
+  "bindings": [
+    { "method": "requestCalendarPermissionsAsync", "as": "ask_calendar_access", "returns": "CalendarAccess" },
+    { "method": "getCalendarPermissionsAsync", "as": "calendar_access", "returns": "CalendarAccess" },
+    { "method": "getCalendarsAsync", "as": "calendars", "args": ["str"], "returns": "Vec<Calendar>" },
+    { "method": "getEventsAsync", "as": "calendar_events", "args": ["str", "str", "Vec<str>"], "returns": "Vec<CalendarEvent>" }
+  ]
+}

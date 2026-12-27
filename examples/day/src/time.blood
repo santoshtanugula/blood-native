@@ -1,0 +1,87 @@
+namespace app
+
+pub const HOUR: i64 = 3_600_000
+pub const DAY: i64 = 24 * HOUR
+
+const WEEK: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+priv fn floor(a: i64, b: i64) -> i64 {
+    let q = a / b
+    if a % b < 0 { q - 1 } else { q }
+}
+
+pub fn day_number(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year }
+    let era = floor(y, 400)
+    let yoe = y - era * 400
+    let shifted = if month > 2 { month - 3 } else { month + 9 }
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + (153 * shifted + 2) / 5 + day - 1 - 719_468
+}
+
+pub fn utc_day(ms: i64) -> i64 { floor(ms, DAY) }
+
+pub fn local_day(v: native.View<Msg>, ms: i64) -> i64 {
+    let c = v.clock_at(ms)
+    day_number(c.year, c.month, c.day)
+}
+
+priv fn local_time(v: native.View<Msg>, ms: i64) -> i64 {
+    let c = v.clock_at(ms)
+    day_number(c.year, c.month, c.day) * DAY + ((c.hour * 60 + c.minute) * 60 + c.second) * 1000
+}
+
+pub fn day_start(v: native.View<Msg>, day: i64) -> i64 {
+    let midnight = day * DAY
+    let before = midnight - DAY
+    let after = midnight + DAY
+    let early = midnight - (local_time(v, before) - before)
+    let late = midnight - (local_time(v, after) - after)
+    let first = if early < late { early } else { late }
+    if local_day(v, first) == day { first } else { early + late - first }
+}
+
+pub fn weekday(day: i64) -> i64 {
+    let n = day + 3
+    n - floor(n, 7) * 7
+}
+
+pub fn week_name(day: i64) -> str { WEEK[weekday(day).to_u64()].clone() }
+
+pub fn date_name(day: i64) -> str {
+    let c = native.Clock.at(day * DAY, 0)
+    "${c.day} ${MONTHS[(c.month - 1).to_u64()]}"
+}
+
+pub fn month_name(day: i64) -> str {
+    let c = native.Clock.at(day * DAY, 0)
+    "${MONTHS[(c.month - 1).to_u64()]} ${c.year}"
+}
+
+pub fn day_of_month(day: i64) -> i64 { native.Clock.at(day * DAY, 0).day }
+
+pub fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn hour_name(v: native.View<Msg>, ms: i64) -> str {
+    let c = v.clock_at(ms)
+    "${c.hour}:${two(c.minute)}"
+}
+
+pub fn iso(ms: i64) -> str {
+    let c = native.Clock.at(ms, 0)
+    "${c.year}-${two(c.month)}-${two(c.day)}T${two(c.hour)}:${two(c.minute)}:${two(c.second)}.000Z"
+}
+
+priv fn digits(text: str) -> i64 { std.num.parse_i64(text) catch { _ => -1 } }
+
+pub fn read_iso(text: str) -> Option<i64> {
+    if text.len() < 20 || !text.ends_with("Z") { return .None }
+    let year = digits(text[0..4])
+    let month = digits(text[5..7])
+    let day = digits(text[8..10])
+    let hour = digits(text[11..13])
+    let minute = digits(text[14..16])
+    let second = digits(text[17..19])
+    if year < 0 || month < 1 || month > 12 || day < 1 || hour < 0 || minute < 0 || second < 0 { return .None }
+    .Some(day_number(year, month, day) * DAY + ((hour * 60 + minute) * 60 + second) * 1000)
+}

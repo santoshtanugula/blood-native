@@ -1,0 +1,154 @@
+namespace app
+
+const CALENDARS: str = "[{\"id\":\"work\",\"title\":\"Work\",\"color\":\"#2F6FDE\",\"type\":\"local\"},{\"id\":\"home\",\"title\":null,\"color\":null}]"
+
+priv fn event(id: str, title: str, from: str, to: str, all_day: bool) -> str {
+    "{\"id\":\"$id\",\"calendarId\":\"work\",\"title\":\"$title\",\"location\":null,\"startDate\":\"$from\",\"endDate\":\"$to\",\"allDay\":$all_day,\"alarms\":[]}"
+}
+
+priv fn opened(platform: native.Platform, move zone: Vec<native.ZoneChange>, day: i64) -> native.Test<State, Msg> {
+    let t = native.Test.open_in<State, Msg>(State { day: .Some(day) }, native.Env { platform }, draw, on)
+    t.set_zone(move zone)
+    t.tap("page/door/open")
+    t.reply("ExpoCalendar", 200, "{\"granted\":true,\"canAskAgain\":true,\"status\":\"granted\",\"expires\":\"never\"}")
+    t.reply("ExpoCalendar", 200, CALENDARS)
+    t
+}
+
+priv fn berlin() -> Vec<native.ZoneChange> {
+    [
+        native.ZoneChange { at: 1_761_440_400_000, minutes: 60 }
+        native.ZoneChange { at: 1_774_746_000_000, minutes: 120 }
+        native.ZoneChange { at: 1_792_890_000_000, minutes: 60 }
+    ]
+}
+
+priv fn fixed(minutes: i64) -> Vec<native.ZoneChange> { [native.ZoneChange { at: 0, minutes }] }
+
+test "the phone is asked only after a tap" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    assert t.called("ExpoCalendar", "requestCalendarPermissionsAsync") == ""
+    assert t.called("ExpoCalendar", "getCalendarPermissionsAsync") == ""
+    t.leave()
+    t.come_back()
+    assert t.called("ExpoCalendar", "getCalendarPermissionsAsync") == ""
+    t.tap("page/door/open")
+    assert t.called("ExpoCalendar", "requestCalendarPermissionsAsync") == "[]"
+    assert t.called("ExpoCalendar", "getCalendarsAsync") == ""
+}
+
+test "a refusal can be asked again, or be changed in Settings" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.tap("page/door/open")
+    t.reply("ExpoCalendar", 200, "{\"granted\":false,\"canAskAgain\":true}")
+    assert t.text("page/door/title") == "No access yet"
+    assert t.text("page/door/open") == "Allow access"
+    t.tap("page/door/open")
+    t.reply("ExpoCalendar", 200, "{\"granted\":false,\"canAskAgain\":false}")
+    assert t.text("page/door/note") == "Allow calendar access in Settings, then return here."
+    assert !t.has("page/door/open")
+    assert t.called("ExpoCalendar", "getCalendarsAsync") == ""
+    t.leave()
+    t.come_back()
+    t.reply("ExpoCalendar", 200, "{\"granted\":true}")
+    assert t.called("ExpoCalendar", "getCalendarsAsync") == "[\"event\"]"
+    t.reply("ExpoCalendar", 200, "[]")
+    assert t.text("page/quiet") == "This phone has no calendars"
+}
+
+test "a missing module, a failed answer and an unreadable one" {
+    let missing = native.Test.open<State, Msg>(State {}, draw, on)
+    missing.tap("page/door/open")
+    missing.reply("ExpoCalendar", 404, "missing")
+    assert missing.text("page/door/title") == "Calendar module unavailable"
+    assert !missing.has("page/door/open")
+    let failed = native.Test.open<State, Msg>(State {}, draw, on)
+    failed.tap("page/door/open")
+    failed.reply("ExpoCalendar", 200, "null")
+    assert failed.text("page/door/title") == "The calendar did not answer"
+    failed.tap("page/door/open")
+    failed.reply("ExpoCalendar", 200, "{\"granted\":true}")
+    failed.reply("ExpoCalendar", 500, "no")
+    assert failed.text("page/door/open") == "Try again"
+}
+
+test "an empty day, and a day that is picked while another one loads" {
+    let day = day_number(2026, 6, 17)
+    let t = opened(.Ios, fixed(120), day)
+    assert t.text("page/quiet") == "Reading your calendar"
+    assert t.called("ExpoCalendar", "getEventsAsync") == "[\"2026-06-09T22:00:00.000Z\",\"2026-06-24T22:00:00.000Z\",[\"work\",\"home\"]]"
+    assert t.text("page/name/day") == "Wednesday"
+    t.tap("page/week/3")
+    assert t.called("ExpoCalendar", "getEventsAsync") == "[\"2026-06-10T22:00:00.000Z\",\"2026-06-25T22:00:00.000Z\",[\"work\",\"home\"]]"
+    t.reply("ExpoCalendar", 200, "[${event("a", "Lunch", "2026-06-17T10:00:00.000Z", "2026-06-17T11:00:00.000Z", false)}]")
+    assert t.text("page/name/date") == "18 June"
+    assert t.text("page/quiet") == "Nothing planned"
+    t.tap("page/bar/now")
+    assert t.text("page/name/day") == "Today"
+}
+
+test "events are sorted, and one that passes midnight is on both days" {
+    let day = day_number(2026, 6, 17)
+    let t = opened(.Android, fixed(330), day)
+    let night = event("n", "Night train", "2026-06-16T17:00:00.000Z", "2026-06-17T01:30:00.000Z", false)
+    let late = event("l", "Party", "2026-06-17T17:30:00.000Z", "2026-06-17T20:30:00.000Z", false)
+    let point = event("p", "", "2026-06-17T06:30:00.000Z", "2026-06-17T06:30:00.000Z", false)
+    let ended = event("e", "Ended at midnight", "2026-06-16T17:30:00.000Z", "2026-06-16T18:30:00.000Z", false)
+    t.reply("ExpoCalendar", 200, "[$late,$point,$night,$ended]")
+    assert t.text("page/cards/n 1781629200000/about/when") == "Until 7:00"
+    assert t.text("page/cards/p 1781677800000/about/when") == "12:00"
+    assert t.text("page/cards/p 1781677800000/about/title") == "No title"
+    assert t.text("page/cards/l 1781717400000/about/when") == "From 23:00"
+    assert t.text("page/cards") == "Until 7:00Night train12:00No titleFrom 23:00Party"
+}
+
+test "an all-day event is on its own days in every time zone" {
+    let day = day_number(2026, 6, 17)
+    for minutes in [-600i64, 0, 330, 840] {
+        let from = day * DAY - minutes * 60_000
+        let android = event("a", "Holiday", "2026-06-17T00:00:00.000Z", "2026-06-19T00:00:00.000Z", true)
+        let ios = event("a", "Holiday", iso(from), iso(from + 2 * DAY - 1000), true)
+        for ahead in -1i64..3 {
+            for platform in [native.Platform.Ios, native.Platform.Android] {
+                let t = opened(platform, fixed(minutes), day + ahead)
+                t.reply("ExpoCalendar", 200, "[${if platform is .Android { android.clone() } else { ios.clone() }}]")
+                assert t.has("page/cards") == (ahead == 0 || ahead == 1)
+            }
+        }
+    }
+}
+
+test "a day on which the clocks turn has 23 or 25 hours" {
+    let spring = opened(.Ios, berlin(), day_number(2026, 3, 29))
+    assert spring.called("ExpoCalendar", "getEventsAsync").starts_with("[\"2026-03-21T23:00:00.000Z\",\"2026-04-05T22:00:00.000Z\"")
+    assert spring.text("page/name/date") == "29 March. The clocks change, so it has 23 hours"
+    let early = event("a", "Before", "2026-03-29T00:30:00.000Z", "2026-03-29T01:30:00.000Z", false)
+    let next = event("b", "Next day", "2026-03-29T22:00:00.000Z", "2026-03-29T23:00:00.000Z", false)
+    spring.reply("ExpoCalendar", 200, "[$early,$next]")
+    assert spring.text("page/cards") == "1:30 to 3:30Before"
+    let autumn = opened(.Android, berlin(), day_number(2026, 10, 25))
+    assert autumn.text("page/name/date") == "25 October. The clocks change, so it has 25 hours"
+    let first = event("a", "First", "2026-10-24T22:00:00.000Z", "2026-10-24T22:30:00.000Z", false)
+    let last = event("b", "Last", "2026-10-25T22:30:00.000Z", "2026-10-25T23:00:00.000Z", false)
+    autumn.reply("ExpoCalendar", 200, "[$last,$first]")
+    assert autumn.text("page/cards") == "0:00 to 0:30First23:30 to 0:00Last"
+}
+
+test "a day without a midnight starts when the clocks have turned" {
+    let santiago: Vec<native.ZoneChange> = [native.ZoneChange { at: 1_767_225_600_000, minutes: -240 }, native.ZoneChange { at: 1_788_667_200_000, minutes: -180 }]
+    let t = opened(.Ios, move santiago, day_number(2026, 9, 6))
+    assert t.called("ExpoCalendar", "getEventsAsync").starts_with("[\"2026-08-30T04:00:00.000Z\",\"2026-09-14T03:00:00.000Z\"")
+    assert t.text("page/name/date") == "6 September. The clocks change, so it has 23 hours"
+}
+
+test "coming back reads the calendar again and keeps the page" {
+    let day = day_number(2026, 6, 17)
+    let t = opened(.Ios, fixed(0), day)
+    t.reply("ExpoCalendar", 200, "[${event("a", "Lunch", "2026-06-17T10:00:00.000Z", "2026-06-17T11:00:00.000Z", false)}]")
+    t.leave()
+    t.come_back()
+    assert t.text("page/cards") == "10:00 to 11:00Lunch"
+    t.reply("ExpoCalendar", 200, "{\"granted\":false,\"canAskAgain\":false}")
+    assert t.text("page/door/title") == "No access yet"
+    assert t.app.state.events is .None
+}

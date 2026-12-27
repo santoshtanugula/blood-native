@@ -23,6 +23,9 @@ test('rejects malformed contracts and conflicting generated names', () => {
     { bindings: [{ ...binding, args: ['a,b'] }] },
     { bindings: [{ ...binding, returns: 'Text{}' }] },
     { bindings: [{ ...binding, as: 'mut' }] },
+    { bindings: [{ ...binding, returns: 'Vec' }] },
+    { bindings: [{ ...binding, returns: 'Vec<>' }] },
+    { bindings: [{ ...binding, args: ['Vec<Vec<str>>'] }] },
     { bindings: [{ ...binding, arg: ['str'] }] },
   ]) assert.throws(() => generateModule({ module: 'ExpoBattery', bindings: [binding], ...invalid }))
 })
@@ -48,7 +51,10 @@ test('generated calls and subscriptions run on the Blood test host', (t) => {
   assert.ok(readFileSync(join(src, 'battery.blood'), 'utf8').startsWith(cli.stdout))
   writeFileSync(join(src, 'echo.blood'), generateModule({
     module: 'Echo',
-    bindings: [{ method: 'run', as: 'echo', args: ['str', 'i32', 'bool'], returns: 'str' }],
+    bindings: [
+      { method: 'run', as: 'echo', args: ['str', 'i32', 'bool'], returns: 'str' },
+      { method: 'join', as: 'join_all', args: ['Vec<str>'], returns: 'Vec<i32>' },
+    ],
   }))
   writeFileSync(join(src, 'echo_tests.blood'), String.raw`namespace app
 
@@ -60,6 +66,21 @@ priv fn echo_draw(s: State, mut v: native.View<Msg>) {
     v.text("label", s.label, native.Style {})
 }
 
+priv fn list_draw(s: State, mut v: native.View<Msg>) {
+    join_all(mut v, "task", ["a", "b\"c"]) { move r =>
+        if r is .Ok(list) && list.len() == 2 && list[1] == 7 { return .Power(.Ok(0.25)) }
+        .Power(.Invalid)
+    }
+    v.text("label", s.label, native.Style {})
+}
+
+test "a list goes out and comes back" {
+    let t = native.Test.open<State, Msg>(State {}, list_draw, on)
+    assert t.called("Echo", "join") == "[[\"a\",\"b\\\"c\"]]"
+    t.reply("Echo", 200, "[3,7]")
+    assert t.text("label") == "25%"
+}
+
 test "escaped positional args and a raw reply" {
     let t = native.Test.open<State, Msg>(State {}, echo_draw, on)
     assert t.called("Echo", "run") == "[\"x\\\"y\",42,true]"
@@ -69,14 +90,14 @@ test "escaped positional args and a raw reply" {
 `)
   const result = spawnSync(process.execPath, [command, 'test'], { cwd: root, encoding: 'utf8' })
   assert.equal(result.status, 0, result.stdout + result.stderr)
-  assert.match(result.stdout, /4 passed/)
+  assert.match(result.stdout, /5 passed/)
 })
 
 test('generated generics cannot shadow a contract record', () => {
   const code = generateModule({ module: 'Echo', bindings: [
-    { method: 'run', as: 'echo', args: ['Msg', 'Msg1'], returns: 'Msg' },
+    { method: 'run', as: 'echo', args: ['Msg', 'Vec<Msg1>'], returns: 'Msg' },
   ] })
-  assert.match(code, /echo<Msg2>\(mut v: native.View<Msg2>, key: str, arg0: Msg, arg1: Msg1, send: \|move EchoResult\| -> Msg2\)/)
+  assert.match(code, /echo<Msg2>\(mut v: native.View<Msg2>, key: str, arg0: Msg, arg1: Vec<Msg1>, send: \|move EchoResult\| -> Msg2\)/)
   assert.match(code, /decode<Msg>/)
 })
 

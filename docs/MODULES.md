@@ -25,9 +25,27 @@ Run `npx blood-native add network` to install `expo-network`. Ask for `network_s
 
 Run `npx blood-native add accelerometer` to install `expo-sensors`. Check `accelerometer_available` first. While the screen is open, use `acceleration_changes` to get `x`, `y` and `z` in g. Test on a phone and keep a touch control for devices without a sensor. Check your build's motion permission settings.
 
-Both commands support `--dry-run`. Use the same message pattern as the battery example below and give each listener its own key. Treat missing or malformed readings as unknown.
+Run `npx blood-native add calendar` to install `expo-calendar`. See [Calendar](#calendar) below.
+
+These commands support `--dry-run`. Use the same message pattern as the battery example below and give each listener its own key. Treat missing or malformed readings as unknown.
 
 Thanks to the authors of [Venule](https://github.com/samar-58/venule) and [Bone Native](https://github.com/tuancookiez-hub/bone-native) for showing how other Blood apps handle device features. These recipes use Expo's native modules.
+
+## Calendar
+
+`npx blood-native add calendar` writes four functions. Use them in this order:
+
+1. `ask_calendar_access` shows the phone's question, so call it after a tap. `calendar_access` only looks, for example when the user comes back from Settings.
+2. `calendars` with `"event"` gives the calendars. Without that word iOS wants access to reminders too.
+3. `calendar_events` takes the start, the end and the ids of the calendars. Times are text like `2026-06-17T08:00:00.000Z`.
+
+[`examples/day`](../examples/day) shows the events of one day. Three things are easy to get wrong, and its tests cover them:
+
+- **All-day events.** Android gives them from midnight to midnight in UTC, iOS in the phone's own time zone.
+- **Events that pass midnight.** Android leaves out an event that isn't completely inside the times you ask for. The example asks for a week more on both sides and picks the events of the day itself.
+- **Days on which the clocks turn.** They have 23 or 25 hours. `v.clock_at` knows the offset of each day.
+
+Add the config plugin of `expo-calendar` to `app.json`, as [the example](../examples/day/app.json) does, and build the app again. Android asks for reading and writing together, because `expo-calendar` does.
 
 ## Try the battery example
 
@@ -90,6 +108,6 @@ The generated `BatteryLevelResult` and `BatteryChangesResult` each have four cas
 | `.Failed(reason)` | The host reported another failure. Avoid displaying sensitive details. |
 | `.Invalid` | An otherwise successful response could not be decoded. |
 
-Supported types are `bool`, `i32`, `u32`, `f64`, `str` and named records deriving `Eq` and `std.Json`. Arguments use JSON encoding. The existing host sends strings as raw text and other values as JSON. A `str` return therefore accepts any successful body as text. Use a record when the distinction matters. Keep using `v.call` for other shapes and `cmds.call` for commands that need no answer.
+Supported types are `bool`, `i32`, `u32`, `f64`, `str`, named records deriving `Eq` and `std.Json`, and a `Vec` of one of these. Arguments use JSON encoding. The existing host sends strings as raw text and other values as JSON. A `str` return therefore accepts any successful body as text. Use a record when the distinction matters. Keep using `v.call` for other shapes and `cmds.call` for commands that need no answer.
 
 Removing a task ignores its late answers and removes an event listener. A native promise already running may finish. Grant permissions through the module’s own API, and handle denial in the app.

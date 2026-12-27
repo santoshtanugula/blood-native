@@ -6,14 +6,19 @@ import { generateModule } from './module.mjs'
 import { openProject } from './project.mjs'
 
 const recipes = new Map([
-  ['battery', ['expo-battery', 'BatteryReading { pub batteryLevel: f64 }']],
-  ['network', ['expo-network', 'NetworkReading { pub isConnected: bool }']],
-  ['accelerometer', ['expo-sensors', 'Acceleration { pub x: f64, pub y: f64, pub z: f64 }']],
+  ['battery', ['expo-battery', ['BatteryReading { pub batteryLevel: f64 }']]],
+  ['network', ['expo-network', ['NetworkReading { pub isConnected: bool }']]],
+  ['accelerometer', ['expo-sensors', ['Acceleration { pub x: f64, pub y: f64, pub z: f64 }']]],
+  ['calendar', ['expo-calendar', [
+    'CalendarAccess { pub granted: bool, pub canAskAgain: Option<bool> = .None }',
+    'Calendar { pub id: str, pub title: Option<str> = .None, pub color: Option<str> = .None }',
+    'CalendarEvent { pub id: str, pub calendarId: Option<str> = .None, pub title: Option<str> = .None, pub location: Option<str> = .None, pub startDate: str, pub endDate: str, pub allDay: bool }',
+  ]]],
 ])
 
 export function addBinding(key, folder, dryRun, say) {
-  if (!recipes.has(key)) throw new Error('Usage: blood-native add <battery|network|accelerometer> [--dry-run] [--project <folder>]')
-  const [dependency, record] = recipes.get(key)
+  if (!recipes.has(key)) throw new Error('Usage: blood-native add <battery|network|accelerometer|calendar> [--dry-run] [--project <folder>]')
+  const [dependency, records] = recipes.get(key)
   const root = realpathSync(folder)
   const { app } = openProject(root)
   const dir = realpathSync(app)
@@ -21,7 +26,7 @@ export function addBinding(key, folder, dryRun, say) {
   if (path === '..' || path.startsWith('..' + sep) || isAbsolute(path)) throw new Error('The source folder must be inside the app.')
   const name = /name:\s*"([^"]+)"/.exec(readFileSync(join(dir, 'package.blood'), 'utf8'))?.[1] ?? 'app'
   const contract = JSON.parse(readFileSync(new URL('./recipes/' + key + '.json', import.meta.url), 'utf8'))
-  const source = generateModule({ ...contract, namespace: name }) + '\n@derive(Eq, std.Json)\npub struct ' + record + '\n'
+  const source = generateModule({ ...contract, namespace: name }) + records.map((record) => '\n@derive(Eq, std.Json)\npub struct ' + record + '\n').join('')
   const file = join(dir, key + '.blood')
   const label = relative(root, file)
   const check = () => {
@@ -80,5 +85,5 @@ export function addBinding(key, folder, dryRun, say) {
     }
   }
   publish()
-  say('Ready to use ' + contract.bindings.map(binding => binding.as).join(' and ') + ' in ' + name + '.')
+  say('Ready to use ' + contract.bindings.map(binding => binding.as).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' in ' + name + '.')
 }
