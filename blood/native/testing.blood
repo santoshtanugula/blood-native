@@ -758,14 +758,28 @@ pub fn Test.reply<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S,
     t.answer(token, status, body)
 }
 
-priv fn Test.answer<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, token: u32, status: u32, body: str) {
+priv fn Test.answer<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, token: u32, status: u32, body: str) { t.told(token, status < 400, status, body) }
+
+priv fn Test.told<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, token: u32, ok: bool, status: u32, body: str) {
     let w = Wire {}
     w.word(EV_REPLY)
     w.word(token)
-    w.word(if status < 400 { 1 } else { 0 })
+    w.word(if ok { 1 } else { 0 })
     w.word(status)
     w.str(body)
     t.feed(w)
+}
+
+pub fn Test.stream<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, text: str) { t.emit("http", "stream", text) }
+
+pub fn Test.end_stream<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, status: u32, body: str) {
+    let token: u32 = 0
+    for s in t.screen.subscriptions {
+        if s.module == "http" && s.method == "stream" && token == 0 { token = s.token }
+    }
+    assert token != 0
+    t.screen.subscriptions.retain { s => s.token != token }
+    t.told(token, false, status, body)
 }
 
 pub fn Test.emit<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, module: str, event: str, body: str) {

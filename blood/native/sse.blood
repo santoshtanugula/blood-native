@@ -1,0 +1,49 @@
+namespace native
+
+@derive(Eq, std.Json)
+pub struct ServerEvent { pub name: str = "", pub data: str = "" }
+
+@derive(Eq, std.Json)
+pub struct EventReader { rest: str = "" }
+
+pub fn EventReader.read(mut r: EventReader, text: str) -> Vec<ServerEvent> {
+    r.rest.push(text)
+    let events: Vec<ServerEvent> = []
+    let event = ServerEvent {}
+    let has_data = false
+    let used: u64 = 0
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < r.rest.len() {
+        let c = r.rest.byte(i)
+        if c != '\n' && c != '\r' {
+            i += 1
+            continue
+        }
+        if c == '\r' && i + 1 == r.rest.len() { break }
+        let line = r.rest[from..i]
+        i += if c == '\r' && r.rest.byte(i + 1) == '\n' { 2 } else { 1 }
+        from = i
+        if line.is_empty() {
+            if has_data { events.push(event.clone()) }
+            event = ServerEvent {}
+            has_data = false
+            used = i
+            continue
+        }
+        if line.starts_with("data:") {
+            if has_data { event.data.push("\n") }
+            event.data.push(value_after(line, 5))
+            has_data = true
+        } else if line.starts_with("event:") {
+            event.name = value_after(line, 6)
+        }
+    }
+    r.rest = r.rest[used..r.rest.len()].clone()
+    events
+}
+
+priv fn value_after(line: str, at: u64) -> str {
+    let from = if at < line.len() && line.byte(at) == ' ' { at + 1 } else { at }
+    line[from..line.len()].clone()
+}

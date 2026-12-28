@@ -1,4 +1,5 @@
 import type { Answer, Stop } from './device'
+import { stream } from './stream'
 
 export type Method = (args: any[], answer: Answer) => Stop | void
 export type Module = Record<string, (...args: any[]) => any>
@@ -46,6 +47,7 @@ export class Modules {
   listen(module: string, event: string, json: string, answer: Answer): Stop | void {
     try {
       const args = json ? JSON.parse(json) : []
+      if (module === 'http' && event === 'stream' && !this.own.has(module)) return stream(args, answer)
       const target = [this.own.get(module), this.place.find(module)].find((each) => typeof each?.addListener === 'function')
       if (!target) return this.missing(module, 'addListener', !!(this.own.get(module) ?? this.place.find(module)), answer)
       const subscription = target.addListener(event, (data: unknown) => answer(true, 200, said(data)), ...args)

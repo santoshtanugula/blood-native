@@ -66,6 +66,17 @@ pub fn View.fetch<Msg>(mut v: View<Msg>, key: str, req: Request, send: |move Rep
     v.call(key, "http", "fetch", args, send)
 }
 
+@derive(Eq)
+pub struct Piece { pub text: str, pub done: bool, pub ok: bool, pub status: u32 }
+
+pub fn View.stream<Msg>(mut v: View<Msg>, key: str, req: Request, send: |move Piece| -> Msg) {
+    let args = req.to_json()
+    v.listen(key, "http", "stream", args) { move r =>
+        let ok = r.status >= 200 && r.status < 300
+        send(Piece { text: r.body, done: !r.ok, ok, status: r.status })
+    }
+}
+
 priv fn Request.to_json(r: Request) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str("[")

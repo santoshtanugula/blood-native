@@ -1,0 +1,82 @@
+namespace native
+
+@derive(Eq)
+priv enum ChatMsg { Got(Piece), Stop }
+
+@derive(std.Json)
+struct ChatState { asked: bool = true, answer: str = "", reader: EventReader = EventReader {}, status: u32 = 0, ends: u64 = 0, why: str = "" }
+
+priv fn draw_chat(s: ChatState, mut v: View<ChatMsg>) {
+    if s.asked {
+        v.stream("answer", Request { url: "https://example.com/chat", method: "POST", body: "{}" }) { move p => .Got(move p) }
+    }
+    v.text("answer", s.answer, Style {})
+}
+
+priv fn on_chat(mut s: ChatState, move msg: ChatMsg, mut cmds: Cmds<ChatMsg>) {
+    match move msg {
+        .Got(p) => {
+            if !p.done {
+                for e in s.reader.read(p.text) { s.answer.push(e.data) }
+                return
+            }
+            s.ends += 1
+            s.status = p.status
+            if !p.ok { s.why = p.text.clone() }
+        }
+        .Stop => s.asked = false
+    }
+}
+
+test "an answer grows on the screen and ends once" {
+    let t = Test.open<ChatState, ChatMsg>(ChatState {}, draw_chat, on_chat)
+    t.stream("data: Hel")
+    assert t.text("answer") == ""
+    t.stream("lo\n\ndata:  Ada\n\n")
+    assert t.text("answer") == "Hello Ada"
+    assert t.app.state.ends == 0
+    t.end_stream(200, "")
+    assert t.app.state.ends == 1 && t.app.state.status == 200 && t.app.state.why == ""
+    assert t.screen.subscriptions.is_empty()
+    t.stream("data: late\n\n")
+    assert t.text("answer") == "Hello Ada"
+}
+
+test "a stream that fails keeps what came and says why" {
+    let t = Test.open<ChatState, ChatMsg>(ChatState {}, draw_chat, on_chat)
+    t.stream("data: Hel\n\n")
+    t.end_stream(0, "The connection was lost")
+    assert t.text("answer") == "Hel"
+    assert t.app.state.ends == 1 && t.app.state.status == 0 && t.app.state.why == "The connection was lost"
+}
+
+test "a stream stops when it is not drawn any more" {
+    let t = Test.open<ChatState, ChatMsg>(ChatState {}, draw_chat, on_chat)
+    assert t.screen.subscriptions.len() == 1
+    t.app.state.asked = false
+    t.step(redraw_wire())
+    assert t.screen.subscriptions.is_empty()
+}
+
+priv fn redraw_wire() -> Wire {
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    w
+}
+
+test "events come whole, however the text is cut" {
+    let text = ": hi\r\nevent: word\r\ndata: one\r\ndata:two\r\n\r\ndata\n\nid: 7\n\ndata: x\u{e9}\n\ndata: open"
+    let whole = EventReader {}
+    let want = whole.read(text)
+    assert want == [ServerEvent { name: "word", data: "one\ntwo" }, ServerEvent { data: "x\u{e9}" }]
+    let r = EventReader {}
+    let got: Vec<ServerEvent> = []
+    let from: u64 = 0
+    for i in 1..text.len() + 1 {
+        if i < text.len() && text.byte(i) >= 128 && text.byte(i) < 192 { continue }
+        for e in r.read(text[from..i]) { got.push(e.clone()) }
+        from = i
+    }
+    assert got == want
+    assert r.read("\n\n") == [ServerEvent { data: "open" }]
+}
