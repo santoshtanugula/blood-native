@@ -4,7 +4,7 @@ How to write an app with Blood Native. Every example on this page is compiled by
 
 You need only a little Blood to start: structs, enums, `match` and closures. `blood guide` prints the language guide.
 
-[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Tabs](#tabs) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
+[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Tabs](#tabs) · [Outside world](#the-outside-world) · [Rooms](#rooms) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
 
 <!-- blood
 @derive(Eq, std.Json)
@@ -23,6 +23,9 @@ pub struct State {
     pressed: str = ""
     people: Vec<str> = []
     place: Place = .People
+    seat: u64 = 0
+    here: u64 = 0
+    away: bool = false
 }
 
 @derive(Copy, Eq, std.Json)
@@ -56,6 +59,8 @@ pub enum Msg {
     Leave
     Return
     NoPhoto
+    Room(native.Heard)
+    Say(str)
 }
 
 const BLOOD: native.Color = native.rgb(0xC4122F)
@@ -681,6 +686,57 @@ Anyone can write a link, so check what it says. What comes after `://` is the sa
 | Browser preview | `http://localhost:4800/#/person/1` | `web://person/1` |
 
 The address that only starts Expo Go, without `/--/`, sends no message. `npx uri-scheme open people://person/1 --ios` opens a link in the simulator, and with `--android` in the emulator.
+
+## Rooms
+
+A room keeps the same app in step on several phones. What one phone says, every phone hears, itself too, and all of them in the same order. When `on` only changes the shared part of the state for what it hears, that part is the same everywhere.
+
+```blood
+const SERVER: str = "ws://localhost:4820"
+
+priv fn State.room(s: State) -> native.Room { native.Room { url: SERVER, code: s.code.clone() } }
+
+priv fn draw_room(s: State, mut v: native.View<Msg>) {
+    if s.code != "" { v.room("room", s.room()) { move heard => .Room(move heard) } }
+}
+
+priv fn on_room(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Say(name) => cmds.say(s.room(), name)
+        .Room(.Joined(seat)) => {
+            s.seat = seat
+            s.away = false
+            s.people = []
+        }
+        .Room(.Said(_, name)) => s.people.push(move name)
+        .Room(.Here(count)) => {
+            s.here = count
+            s.away = false
+        }
+        .Room(.Away) => { s.away = true }
+        _ => {}
+    }
+}
+
+test "both phones hear the same names" {
+    let t = native.Test.open<State, Msg>(State { code: "K7Q2M" }, draw_room, on_room)
+    t.hear(.Joined(1))
+    t.hear(.Said(0, "Ada"))
+    t.hear(.Said(1, "Grace"))
+    assert t.app.state.people == ["Ada", "Grace"]
+}
+```
+
+| `native.Heard` | When |
+| --- | --- |
+| `.Joined(seat)` | The room is open. Empty the shared part of the state, because everything said so far comes next. The first phone has seat 0, and a phone keeps its seat when it comes back |
+| `.Said(seat, text)` | Someone said this. For more than a word, use `std.json.encode` and `std.json.decode` |
+| `.Here(count)` | So many phones are in the room now |
+| `.Away` | The connection is lost. It comes back by itself and brings what you missed. What you say in between is sent then |
+
+A phone can say anything, so check in `on` that it is allowed, such as whose turn it is. Everyone who knows the code can come in, 32 phones at most.
+
+Phones talk through a small server. `npx blood-native rooms` runs one and prints its addresses: use the one with your computer's number for phones on the same Wi-Fi. It keeps rooms in memory, and forgets one two hours after the last phone left. For everyone else it has to run on a computer on the internet, as one process, on the port in `PORT`. Released apps and pages with `https` need an address with `wss://`, which most hosts give.
 
 ## Expo modules
 

@@ -10,6 +10,7 @@ const HELP = `Write iOS and Android apps in Blood.
   blood-native new <folder>     make a new app
   blood-native test [...]       run the app's tests with blood test
   blood-native web              open the app in a browser, reloads when you save
+  blood-native rooms            run the server that phones in a room talk through
   blood-native export <folder>  write the browser version to a folder
   blood-native replay <trace|-> replay a UI trace from file or stdin (--expect-text value, --minimize, --out file or --mcp)
     --explore <count>           try up to 64 orders and shrink a failing one
@@ -28,7 +29,7 @@ const HELP = `Write iOS and Android apps in Blood.
 
   Options
   --project <folder>            the app to work on (this folder)
-  --port <number>               for web (4800)
+  --port <number>               for web (4800) and rooms (4820)
   --no-install                  for new: do not run npm install
   --help, -h                    print this help
   --version, -v                 print the library version
@@ -109,6 +110,14 @@ const commands = {
     const { serveWeb } = await import('../tools/web.mjs')
     await serveWeb(openProject(resolve(values.project)), port, (line) => say(`${paint('red', 'blood')} ${line}`))
     say(`${paint('red', 'blood')} open http://localhost:${port}`)
+  },
+
+  async rooms() {
+    const { values } = parseArgs({ args: rest, options: { port: { type: 'string', default: process.env.PORT ?? '4820' } } })
+    const port = portFrom(values.port)
+    const { addresses, serveRooms } = await import('../tools/rooms.mjs')
+    await serveRooms(port)
+    for (const address of addresses(port)) say(`${paint('red', 'blood')} rooms are open at ${address}`)
   },
 
   async export() {

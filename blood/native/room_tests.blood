@@ -1,0 +1,56 @@
+namespace native
+
+@derive(std.Json)
+struct Chat { code: str = "K7", seat: u64 = 9, here: u64 = 0, away: bool = false, lines: Vec<str> = [] }
+
+@derive(Eq)
+enum ChatMsg { News(Heard), Say, Leave }
+
+priv fn chat_room(s: Chat) -> Room { Room { url: "ws://localhost:4820", code: s.code.clone() } }
+
+priv fn draw_chat(s: Chat, mut v: View<ChatMsg>) {
+    if s.code != "" { v.room("room", chat_room(s)) { move h => .News(move h) } }
+    v.col("say", Style {}) { v => v.on_press(.Say) }
+    v.col("leave", Style {}) { v => v.on_press(.Leave) }
+}
+
+priv fn on_chat(mut s: Chat, move msg: ChatMsg, mut cmds: Cmds<ChatMsg>) {
+    match move msg {
+        .News(.Joined(seat)) => {
+            s.seat = seat
+            s.away = false
+            s.lines = []
+        }
+        .News(.Said(seat, body)) => s.lines.push("$seat: $body")
+        .News(.Here(count)) => {
+            s.here = count
+            s.away = false
+        }
+        .News(.Away) => { s.away = true }
+        .Say => cmds.say(chat_room(s), "a \"quote\"")
+        .Leave => { s.code = "" }
+    }
+}
+
+test "a room is heard in order, from the start" {
+    let t = Test.open<Chat, ChatMsg>(Chat {}, draw_chat, on_chat)
+    t.hear(.Joined(1))
+    t.hear(.Said(0, "hello"))
+    t.hear(.Said(1, "say \"hi\"\n"))
+    t.hear(.Here(2))
+    assert t.app.state.seat == 1 && t.app.state.here == 2
+    assert t.app.state.lines == ["0: hello", "1: say \"hi\"\n"]
+    t.hear(.Away)
+    assert t.app.state.away
+    t.hear(.Joined(1))
+    assert !t.app.state.away && t.app.state.lines.is_empty()
+}
+
+test "what is said goes to the room, and leaving ends it" {
+    let t = Test.open<Chat, ChatMsg>(Chat {}, draw_chat, on_chat)
+    t.tap("say")
+    assert t.called("room", "say") == "[\"ws://localhost:4820\",\"K7\",\"a \\\"quote\\\"\"]"
+    t.tap("leave")
+    t.hear(.Said(0, "too late"))
+    assert t.app.state.lines.is_empty()
+}

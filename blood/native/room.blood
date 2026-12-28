@@ -1,0 +1,58 @@
+namespace native
+
+pub struct Room {
+    pub url: str
+    pub code: str
+}
+
+@derive(Eq)
+pub enum Heard {
+    Joined(u64)
+    Said(u64, str)
+    Here(u64)
+    Away
+}
+
+@derive(std.Json)
+struct RoomNews {
+    kind: str = ""
+    count: u64 = 0
+    body: str = ""
+}
+
+priv fn Room.to_json(r: Room) -> str {
+    let url = quoted(r.url)
+    let code = quoted(r.code)
+    "[$url,$code]"
+}
+
+priv fn heard(body: str) -> Heard {
+    let news = std.json.decode<RoomNews>(body) catch { _ => return .Away }
+    match news.kind {
+        "joined" => .Joined(news.count)
+        "said" => .Said(news.count, news.body.clone())
+        "here" => .Here(news.count)
+        _ => .Away
+    }
+}
+
+pub fn View.room<Msg>(mut v: View<Msg>, key: str, room: Room, send: |move Heard| -> Msg) {
+    v.listen(key, "room", "news", room.to_json()) { move r => send(heard(r.body)) }
+}
+
+pub fn Cmds.say<Msg>(mut c: Cmds<Msg>, room: Room, body: str) {
+    let url = quoted(room.url)
+    let code = quoted(room.code)
+    let text = quoted(body)
+    c.call("room", "say", "[$url,$code,$text]")
+}
+
+pub fn Test.hear<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, news: Heard) {
+    let (kind, count, body): (str, u64, str) = match news {
+        .Joined(seat) => ("joined", seat, "")
+        .Said(seat, body) => ("said", seat, body.clone())
+        .Here(count) => ("here", count, "")
+        .Away => ("away", 0, "")
+    }
+    t.emit("room", "news", std.json.encode(RoomNews { kind: kind.clone(), count, body }))
+}

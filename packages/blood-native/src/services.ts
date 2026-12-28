@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo'
 import { AccessibilityInfo, Alert, Appearance, AppState, Linking, Platform, Share, StatusBar, Vibration } from 'react-native'
 import { Modules, rebuild, text, type Method, type Module } from './modules'
+import { rooms } from './room'
 import { loadSaved } from './storage'
 
 const STORE = 'blood-native.json'
@@ -182,6 +183,7 @@ const builtIn: Record<string, Record<string, Method>> = {
 }
 
 const events: Record<string, Module> = {
+  room: rooms(store),
   app: {
     addListener: (_: string, run: (state: string) => void) => AppState.addEventListener('change', run),
   },

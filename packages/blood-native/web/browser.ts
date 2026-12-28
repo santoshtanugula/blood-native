@@ -1,6 +1,7 @@
 import type { Answer, Device, FoundView, Insets, Measured, Stop, Subscription } from '../src/device'
 import { Modules, text, type Method, type Module } from '../src/modules'
 import type { Writer } from '../src/wire'
+import { rooms } from '../src/room'
 import { loadSaved } from '../src/storage'
 import { BOX } from './dom'
 import { pictureSources } from './pictures'
@@ -113,6 +114,10 @@ function follow(target: EventTarget, type: string, run: () => void): Subscriptio
 }
 
 const events: Record<string, Module> = {
+  room: rooms({
+    get: (name) => sessionStorage.getItem(`blood-native:${name}`),
+    set: (name, value) => sessionStorage.setItem(`blood-native:${name}`, value),
+  }),
   app: {
     addListener: (_: string, run: (state: string) => void) => follow(document, 'visibilitychange', () => run(document.hidden ? 'background' : 'active')),
   },

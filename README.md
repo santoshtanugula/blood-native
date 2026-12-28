@@ -302,6 +302,7 @@ In an app:
 | `npm run web` | The app in a browser, reloads when you save |
 | `npm run doctor` | Checks what your computer needs |
 | `npx expo run:ios`, `npx expo run:android` | Builds and opens your own app |
+| `npx blood-native rooms` | The server that phones in a room talk through |
 | `npx blood-native export <folder>` | Writes the browser version to a folder |
 
 In this repository, `npm test` runs all tests and `npm run check` checks the types. [Contributing](CONTRIBUTING.md) has the rest.
