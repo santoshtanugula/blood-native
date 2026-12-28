@@ -10,6 +10,8 @@ const HELP = `Write iOS and Android apps in Blood.
   blood-native new <folder>     make a new app
   blood-native test [...]       run the app's tests with blood test
   blood-native web              open the app in a browser, reloads when you save
+  blood-native talk             say what to change, and the open app changes
+    --with <command>            the AI that writes the code (Claude Code or Codex, if installed)
   blood-native export <folder>  write the browser version to a folder
   blood-native replay <trace|-> replay a UI trace from file or stdin (--expect-text value, --minimize, --out file or --mcp)
     --explore <count>           try up to 64 orders and shrink a failing one
@@ -28,7 +30,7 @@ const HELP = `Write iOS and Android apps in Blood.
 
   Options
   --project <folder>            the app to work on (this folder)
-  --port <number>               for web (4800)
+  --port <number>               for web (4800) and talk (4810)
   --no-install                  for new: do not run npm install
   --help, -h                    print this help
   --version, -v                 print the library version
@@ -109,6 +111,20 @@ const commands = {
     const { serveWeb } = await import('../tools/web.mjs')
     await serveWeb(openProject(resolve(values.project)), port, (line) => say(`${paint('red', 'blood')} ${line}`))
     say(`${paint('red', 'blood')} open http://localhost:${port}`)
+  },
+
+  async talk() {
+    const { values } = parseArgs({
+      args: rest,
+      options: { project: { type: 'string', default: '.' }, port: { type: 'string', default: '4810' }, with: { type: 'string' } },
+    })
+    const port = portFrom(values.port)
+    const { askWith, findWriter, serveTalk } = await import('../tools/talk.mjs')
+    const writer = findWriter(values.with)
+    const log = (line) => say(`${paint('red', 'blood')} ${line}`)
+    await serveTalk(openProject(resolve(values.project)), { port, ask: askWith(writer), writer: writer.name }, log)
+    log(`open http://localhost:${port} and say what to change`)
+    log('an app that is open with npx expo start changes too')
   },
 
   async export() {

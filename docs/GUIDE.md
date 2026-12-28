@@ -4,7 +4,7 @@ How to write an app with Blood Native. Every example on this page is compiled by
 
 You need only a little Blood to start: structs, enums, `match` and closures. `blood guide` prints the language guide.
 
-[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Tabs](#tabs) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
+[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Tabs](#tabs) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Say it](#say-it) · [Release](#release) · [Blood's version](#the-version-of-blood)
 
 <!-- blood
 @derive(Eq, std.Json)
@@ -882,6 +882,19 @@ v.col("save", native.Style { padding: 16.0 }) { v =>
     v.text("label", "Save", native.Style {})
 }
 ```
+
+## Say it
+
+`npx blood-native talk` opens a page on your computer with a microphone and your app next to it. Say "make it night blue and add a one minute button", or type it. An AI writes the change, and the open app changes and keeps its state, like after a save. An app that is open with `npx expo start` changes too.
+
+It uses the AI that you have: Claude Code or Codex, signed in on this computer. For another one, `--with "<command>"` names a command that reads the question from its input and prints the answer. It gets the Blood files of the app, and no tools.
+
+- The change is built and tested in a copy first. When that fails, the AI gets the message and tries again, three times at most. Your app only changes when the copy works.
+- When a test of yours expects something else, the page asks before it changes the test.
+- Undo takes back the last change, and then the one before. A file that you changed in your editor since then stays as it is.
+- Only `.blood` files in `src/` can change, and the page only answers on this computer.
+
+Chrome, Edge and Safari turn speech into text, for most languages on a server of the browser's maker. In a browser without it, type the wish.
 
 ## Release
 

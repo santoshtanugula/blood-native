@@ -24,7 +24,7 @@ function ownModules(project) {
   return existsSync(path) ? readFileSync(path, 'utf8').replace(/(['"])blood-native(\/entry)?\1/g, "'./runtime.js'") : null
 }
 
-function readConfig(project) {
+export function readConfig(project) {
   try {
     const config = JSON.parse(readFileSync(join(project.root, 'app.json'), 'utf8'))
     return config.expo ?? config
@@ -229,7 +229,7 @@ function watchPictures(project, changed, report) {
   }
 }
 
-function listen(server, port) {
+export function listen(server, port) {
   return new Promise((done, fail) => {
     server.once('error', (error) => {
       fail(error.code === 'EADDRINUSE' ? new Error(`Port ${port} is in use. Try --port ${port + 1}.`) : error)

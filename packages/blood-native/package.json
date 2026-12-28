@@ -17,6 +17,7 @@
     "tools",
     "bin",
     "web/page.html",
+    "web/talk.html",
     "web/runtime.js",
     "template",
     "entry.js",

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Say it</title>
+<style>
+:root { color-scheme: light dark; --ink: light-dark(#1b1416, #fff); --soft: light-dark(#6d5b5e, #b5a6a9); --page: light-dark(#e9e4e4, #141011); --card: light-dark(#fff, #242021); --quiet: light-dark(#efebec, #383234); --red: #c4122f; --good: light-dark(#1d7a3e, #6ed08f); --bad: light-dark(#b3102a, #ff8a9a); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(420px, 1fr); background: var(--page); color: var(--ink); font: 17px/1.4 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+iframe { width: 100%; height: 100%; border: 0; }
+main { display: flex; flex-direction: column; gap: 22px; width: 100%; max-width: 520px; height: 100%; margin-left: auto; padding: 40px 12px 32px 40px; min-height: 0; }
+h1 { margin: 0; font-size: 17px; font-weight: 600; color: var(--soft); }
+#words { margin: 0; min-height: 124px; font-size: 34px; line-height: 1.2; font-weight: 700; letter-spacing: -.6px; text-wrap: balance; overflow-wrap: anywhere; }
+#words.hint { color: var(--soft); }
+#words.long { font-size: 24px; letter-spacing: -.3px; }
+#talk { display: flex; align-items: center; gap: 20px; }
+#mic { position: relative; flex: none; display: grid; place-items: center; width: 92px; height: 92px; border: 0; border-radius: 50%; background: var(--red); color: #fff; cursor: pointer; transition: scale .15s; }
+#mic:active { scale: .95; }
+#mic svg { width: 38px; height: 38px; }
+#mic::before, #mic::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--red); opacity: 0; z-index: -1; }
+[data-phase="listening"] #mic::before, [data-phase="listening"] #mic::after { animation: ring 1.8s ease-out infinite; }
+[data-phase="listening"] #mic::after { animation-delay: .9s; }
+[data-phase="writing"] #mic, [data-phase="testing"] #mic { background: var(--card); color: var(--ink); }
+[data-phase="writing"] #mic::before, [data-phase="testing"] #mic::before { inset: -5px; z-index: 0; opacity: 1; background: none; border: 5px solid var(--quiet); border-top-color: var(--red); animation: turn 1s linear infinite; }
+@keyframes ring { from { scale: 1; opacity: .4; } to { scale: 1.7; opacity: 0; } }
+@keyframes turn { to { rotate: 360deg; } }
+#status { min-width: 0; }
+#status b { display: block; font-size: 19px; }
+#status span { color: var(--soft); }
+#status.good b { color: var(--good); }
+#status.bad b { color: var(--bad); }
+form { display: flex; gap: 8px; padding: 6px; border-radius: 26px; background: var(--card); }
+form:focus-within { outline: 2px solid var(--red); }
+input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+input::placeholder { color: var(--soft); opacity: 1; }
+button { font: 600 15px system-ui, sans-serif; color: inherit; }
+.plain { flex: none; height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--quiet); cursor: pointer; white-space: nowrap; }
+.strong { background: var(--red); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#question { padding: 20px; border-radius: 22px; background: var(--card); }
+#question p { margin: 0 0 6px; }
+#question ul { margin: 0 0 16px; padding-left: 20px; color: var(--soft); }
+#question div { display: flex; gap: 8px; }
+#log { flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+#log li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: start; padding: 14px 0; border-top: 1px solid light-dark(#d8d0d1, #38302f); }
+#log b { font-weight: 600; overflow-wrap: anywhere; }
+#log span { grid-column: 1; color: var(--soft); font-size: 15px; }
+#log .plain { grid-row: 1 / span 2; grid-column: 2; }
+#log details { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
+#log summary { cursor: pointer; padding: 4px 0; }
+pre { margin: 6px 0; padding: 12px; border-radius: 12px; background: var(--card); color: var(--ink); font: 12px/1.55 ui-monospace, Menlo, monospace; overflow: auto; }
+pre del, pre ins { display: block; width: max-content; min-width: 100%; text-decoration: none; }
+pre del { background: light-dark(#fde7ea, #4a1c24); }
+pre ins { background: light-dark(#e3f5e8, #173d26); }
+#detail pre { max-height: 180px; white-space: pre-wrap; }
+#detail summary { cursor: pointer; color: var(--soft); font-size: 15px; }
+[hidden] { display: none !important; }
+@media (max-width: 800px) {
+  body { grid-template-columns: 100%; grid-template-rows: minmax(0, 1fr) auto; }
+  iframe { grid-row: 1; }
+  main { grid-row: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; max-width: none; height: auto; max-height: 62dvh; overflow: auto; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: var(--page); box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); }
+  h1 { display: none; }
+  main > * { grid-column: 1 / -1; }
+  #words { min-height: 0; font-size: 20px; letter-spacing: 0; }
+  #words.hint { display: none; }
+  #words.long { font-size: 17px; }
+  #talk { gap: 14px; }
+  #mic { width: 60px; height: 60px; }
+  #mic svg { width: 26px; height: 26px; }
+  #log { max-height: 76px; }
+  #log li { padding: 8px 0 0; }
+  #log span, #log li + li, #log details { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #mic::before, #mic::after { animation-duration: 4s !important; } }
+</style>
+</head>
+<body data-phase="ready">
+<main>
+<h1></h1>
+<p id="words" class="hint" aria-live="polite"></p>
+<div id="talk">
+<button id="mic" aria-label="Speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="shape"/></svg></button>
+<div id="status" role="status"><b></b><span></span></div>
+</div>
+<div id="question" hidden><p><b id="asks"></b></p><ul></ul><div><button id="keep" class="plain strong">Change it</button><button id="leave" class="plain">Leave it</button></div></div>
+<details id="detail" hidden><summary>What went wrong</summary><pre></pre></details>
+<form><input name="words" autocomplete="off" aria-label="What to change" placeholder="Or type it"><button class="plain">Change</button></form>
+<ul id="log"></ul>
+</main>
+<iframe title="Your app"></iframe>
+<script type="application/json" id="facts">%FACTS%</script>
+<script type="module">
+const at = (selector) => document.querySelector(selector)
+const facts = JSON.parse(at('#facts').textContent)
+const MIC = 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21'
+const STOP = 'M8 8h8v8H8Z'
+const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition
+let view = { phase: 'ready', words: '', said: '', problem: '', log: [] }
+let hearing = null
+let heard = ''
+let trouble = ''
+
+document.title = `Say it: ${facts.app}`
+at('h1').textContent = facts.app
+at('iframe').src = `http://${location.hostname}:${facts.port}/`
+
+const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+function make(tag, text, name) {
+  const node = document.createElement(tag)
+  if (text) node.textContent = text
+  if (name) node.className = name
+  return node
+}
+
+function status() {
+  if (hearing) return ['Listening', 'Stop talking and it starts']
+  if (trouble) return [trouble, '', 'bad']
+  if (view.phase === 'writing') return [view.round > 1 ? 'Trying again' : 'Writing', `${facts.writer} is changing the code`]
+  if (view.phase === 'testing') return ['Testing', 'Your app changes when the tests pass']
+  if (view.phase === 'asking') return ['One question', '']
+  if (view.problem) return [view.problem, '', 'bad']
+  if (view.said) return [view.said, '', 'good']
+  return Recognition ? ['Press and say it', 'Your app stays open'] : ['Type it below', 'This browser has no speech recognition']
+}
+
+function show() {
+  const phase = hearing ? 'listening' : view.phase
+  const busy = phase === 'writing' || phase === 'testing'
+  document.body.dataset.phase = phase
+  const words = hearing ? heard : view.words
+  at('#words').textContent = words ? `“${words}”` : 'What should be different?'
+  at('#words').className = words ? (words.length > 110 ? 'long' : '') : 'hint'
+  const [title, more, mood = ''] = status()
+  at('#status').className = mood
+  at('#status b').textContent = title
+  at('#status span').textContent = more
+  at('#mic').hidden = !Recognition && !busy
+  at('#mic').disabled = phase === 'asking'
+  at('#mic').setAttribute('aria-label', busy || hearing ? 'Stop' : 'Speak')
+  at('#shape').setAttribute('d', busy || hearing ? STOP : MIC)
+  at('form button').disabled = busy || phase === 'asking'
+  at('#question').hidden = phase !== 'asking'
+  const tests = view.tests ?? []
+  at('#asks').textContent = `Until now your app promised something else. Change ${tests.length === 1 ? 'this' : 'these'} too?`
+  at('#question ul').replaceChildren(...tests.map((name) => make('li', name)))
+  at('#detail').hidden = !view.detail || hearing
+  at('#detail pre').textContent = view.detail ?? ''
+  at('#log').replaceChildren(...view.log.toReversed().map((entry, index) => {
+    const item = make('li')
+    item.append(make('b', entry.words), make('span', entry.said))
+    if (index === 0) {
+      const undo = make('button', 'Undo', 'plain')
+      undo.disabled = busy || phase === 'asking'
+      undo.onclick = () => post('/undo')
+      item.append(undo)
+    }
+    const code = make('details')
+    code.append(make('summary', 'See the code'))
+    code.ontoggle = () => {
+      if (!code.open || code.children.length > 1) return
+      for (const { name, before, after } of entry.edits) {
+        const block = make('pre', `${name}\n\n`)
+        for (const [tag, text] of [['del', before], ['ins', after]]) if (text) block.append(make(tag, text))
+        code.append(block)
+      }
+    }
+    item.append(code)
+    return item
+  }))
+}
+
+function send(words) {
+  if (!words.trim()) return show()
+  trouble = ''
+  view = { ...view, phase: 'writing', words, said: '', problem: '', detail: '', round: 1 }
+  show()
+  void post('/say', { words }).catch(() => {})
+}
+
+function listen() {
+  const recognition = new Recognition()
+  recognition.lang = navigator.language
+  recognition.interimResults = true
+  recognition.onresult = ({ results }) => {
+    heard = Array.from(results, (result) => result[0].transcript).join('')
+    show()
+  }
+  recognition.onerror = ({ error }) => {
+    if (error === 'not-allowed' || error === 'service-not-allowed') trouble = 'The browser may not use the microphone. Allow it next to the address, or type below.'
+    else if (error === 'network') trouble = 'This browser could not turn speech into text. Type it below.'
+    else if (error !== 'no-speech' && error !== 'aborted') trouble = 'The microphone did not work. Type it below.'
+  }
+  recognition.onend = () => {
+    hearing = null
+    if (heard && !trouble) return send(heard)
+    if (!trouble) trouble = 'I heard nothing. Try again.'
+    show()
+  }
+  heard = ''
+  trouble = ''
+  hearing = recognition
+  recognition.start()
+  show()
+}
+
+at('#mic').onclick = () => {
+  if (hearing) return hearing.stop()
+  if (view.phase === 'writing' || view.phase === 'testing') return void post('/stop')
+  listen()
+}
+at('form').onsubmit = (event) => {
+  event.preventDefault()
+  const { words } = event.target.elements
+  if (!words.value.trim() || at('form button').disabled) return
+  if (hearing) {
+    hearing.onend = null
+    hearing.abort()
+    hearing = null
+  }
+  send(words.value)
+  words.value = ''
+}
+at('#keep').onclick = () => post('/keep')
+at('#leave').onclick = () => post('/leave')
+
+const events = new EventSource('/events')
+events.onmessage = ({ data }) => {
+  const next = JSON.parse(data)
+  view = next
+  trouble = ''
+  show()
+}
+events.onerror = () => {
+  trouble = 'The computer stopped answering. Is blood-native talk still running?'
+  show()
+}
+show()
+</script>
+</body>
+</html>
