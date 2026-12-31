@@ -74,3 +74,30 @@ test "coming back halfway through an answer starts a new stream, and the old one
     t.end_stream(200, "")
     assert t.text("answer") == "Hello Ada" && t.app.state.ends == 1
 }
+
+@derive(Eq)
+priv enum TwoMsg { Left(Piece), Right(Piece) }
+
+@derive(std.Json)
+struct TwoState { left: str = "", right: str = "" }
+
+priv fn draw_two(s: TwoState, mut v: View<TwoMsg>) {
+    v.stream("left", Request { url: "https://example.com/left" }) { move p => .Left(move p) }
+    v.stream("right", Request { url: "https://example.com/right" }) { move p => .Right(move p) }
+}
+
+priv fn on_two(mut s: TwoState, move msg: TwoMsg, mut cmds: Cmds<TwoMsg>) {
+    match move msg {
+        .Left(p) => s.left.push(p.text)
+        .Right(p) => s.right.push(p.text)
+    }
+}
+
+test "with two streams, a part goes to one of them" {
+    let t = Test.open<TwoState, TwoMsg>(TwoState {}, draw_two, on_two)
+    t.stream("one")
+    assert t.app.state.left == "one" && t.app.state.right == ""
+    t.end_stream(200, "")
+    t.stream("two")
+    assert t.app.state.left == "one" && t.app.state.right == "two"
+}
