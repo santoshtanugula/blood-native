@@ -994,7 +994,7 @@ v.col("save", native.Style { padding: 16.0 }) { v =>
 - `--copy` adds a button, "Make it yours". It shows the code, and the command that starts a new app from it: `npx blood-native new my-hop --from https://ada.github.io/hop/`.
 - `--out <folder> --url <address>` writes the files for another host. A chat only finds the picture if the address is right.
 
-The app has to be in a GitHub repository. The files go to its `gh-pages` branch. Each update retains the history and other files such as CNAME. Before the first publish the site URL must return HTTP 404. If the branch has a site from somewhere else, `share` stops. The first time, you may have to open Settings, then Pages in the repository and choose the branch. Everyone who has the link can open the app.
+The app has to be in a GitHub repository. The files go to its `gh-pages` branch. Each update retains the history and other files such as CNAME. Before the first publish the site URL must return HTTP 404. If the branch has a site from somewhere else, `share` stops. It signs in with the git settings of the app's repository. The first time, you may have to open Settings, then Pages in the repository and choose the branch. Everyone who has the link can open the app.
 
 `--copy` publishes everything in `src`, the pictures and `index.js`. Look for keys and passwords first. A copy gets its own name and ids, and is told which packages the original also uses. Read the code of others before you start it.
 

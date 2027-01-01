@@ -184,6 +184,28 @@ test('a password in the address of the repository is not shown', () => {
   assert.equal(withoutPassword('git@github.com:Ada/hop.git'), 'git@github.com:Ada/hop.git')
 })
 
+test('an address with a password is refused and not repeated', async (t) => {
+  const root = app(t)
+  const out = join(root, 'dist')
+  for (const url of ['https://ada:secret@example.com/hop/', 'https://secret@example.com/hop/', 'https://ada:secret@exa mple.com/']) {
+    await assert.rejects(share(openProject(root), { out, url }, () => {}), (error: Error) => /^--url must/.test(error.message) && !error.message.includes('secret'))
+  }
+  assert.equal(existsSync(out), false)
+})
+
+test('the repository is reached with the git settings of the app', async (t) => {
+  const { root, remote } = published(t)
+  const url = await serve(t, '', 404)
+  const ssh = join(scratch(t), 'ssh.sh')
+  writeFileSync(ssh, 'while [ $# -gt 1 ]; do shift; done\nexec sh -c "$1"\n')
+  git(root, 'config', 'core.sshCommand', `sh '${ssh}'`)
+  git(root, 'config', 'ssh.variant', 'ssh')
+  git(root, 'remote', 'set-url', 'origin', `ssh://git@example.invalid${remote}`)
+  await share(openProject(root), { url, publish: true }, () => {})
+  const first = git(remote, 'rev-parse', 'gh-pages')
+  await share(openProject(root), { url, picture: join(root, 'assets/icon.png'), publish: true }, () => {})
+  assert.equal(git(remote, 'rev-parse', 'gh-pages^'), first)
+})
 
 test('only a missing site permits first publication', async (t) => {
   const { root } = published(t)

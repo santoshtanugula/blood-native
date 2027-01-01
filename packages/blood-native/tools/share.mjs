@@ -14,12 +14,32 @@ const quoted = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 
 export const withoutPassword = (text) => text.replace(/(\w+:\/\/)[^/@\s]*@/g, '$1')
 
-function git(folder, args) {
+function git(folder, args, settings = {}) {
   try {
-    return execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim()
+    return execFileSync('git', args, { cwd: folder, env: { ...process.env, ...settings }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim()
   } catch (error) {
     throw new Error(error.code === 'ENOENT' ? 'git was not found. Install it, or use --out <folder>.' : `git ${args[0]} failed.\n${withoutPassword(String(error.stderr))}`)
   }
+}
+
+const SIGN_IN = /^(http\.|credential\.|ssh\.variant$|core\.(sshcommand|askpass|gitproxy)$)/
+
+function signIn(project, branch) {
+  const list = (folder) => git(folder, ['config', '--list', '--includes', '-z']).split('\0').filter((line) => SIGN_IN.test(line.split('\n')[0]))
+  const here = list(branch)
+  const missing = list(project).filter((line) => {
+    const at = here.indexOf(line)
+    if (at >= 0) here.splice(at, 1)
+    return at < 0
+  })
+  const from = Number(process.env.GIT_CONFIG_COUNT) || 0
+  const settings = { GIT_CONFIG_COUNT: String(from + missing.length) }
+  missing.forEach((line, at) => {
+    const [key, ...value] = line.split('\n')
+    settings[`GIT_CONFIG_KEY_${from + at}`] = key
+    settings[`GIT_CONFIG_VALUE_${from + at}`] = value.length ? value.join('\n') : 'true'
+  })
+  return settings
 }
 
 function person(folder, key) {
@@ -42,9 +62,10 @@ function checkedAddress(text) {
   try {
     url = new URL(text)
   } catch {
-    throw new Error(`--url must be a web address, and is "${text}".`)
+    throw new Error(`--url must be a web address, and is "${withoutPassword(text)}".`)
   }
   if (!/^https?:$/.test(url.protocol)) throw new Error('--url must start with https://.')
+  if (url.username || url.password) throw new Error('--url must not have a name or a password in it.')
   url.search = ''
   url.hash = ''
   return url.href.endsWith('/') ? url.href : `${url.href}/`
@@ -140,9 +161,10 @@ export async function share(project, { out = '', url = '', picture = '', copy = 
     mkdirSync(branch)
     git(branch, ['init', '--quiet'])
     for (const [key, value] of Object.entries({ 'user.name': author.name, 'user.email': author.email, 'core.autocrlf': 'false' })) git(branch, ['config', key, value])
+    const settings = signIn(project.root, branch)
     let mine = []
-    if (git(branch, ['ls-remote', remote, `refs/heads/${BRANCH}`])) {
-      git(branch, ['fetch', '--quiet', '--depth', '1', remote, BRANCH])
+    if (git(branch, ['ls-remote', remote, `refs/heads/${BRANCH}`], settings)) {
+      git(branch, ['fetch', '--quiet', '--depth', '1', remote, BRANCH], settings)
       git(branch, ['checkout', '--quiet', '--detach', 'FETCH_HEAD'])
       if (!existsSync(join(branch, MARK))) throw new Error(`The branch ${BRANCH} has a site that blood-native didn't make, so it stays as it is. ${elsewhere}`)
       if (git(branch, ['ls-files', '--stage']).split('\n').some(line => line.startsWith('120000 '))) {
@@ -190,7 +212,7 @@ export async function share(project, { out = '', url = '', picture = '', copy = 
     git(branch, ['add', '--all', '--force'])
     if (git(branch, ['status', '--porcelain'])) {
       git(branch, ['commit', '--quiet', '--message', 'Share the app'])
-      git(branch, ['push', '--quiet', remote, `HEAD:refs/heads/${BRANCH}`])
+      git(branch, ['push', '--quiet', remote, `HEAD:refs/heads/${BRANCH}`], settings)
     }
   } finally {
     rmSync(work, { recursive: true, force: true })
